@@ -39,6 +39,9 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
 
     "users",
+    "rest_framework",
+    "appointments",
+
 ]
 
 MIDDLEWARE = [
@@ -76,11 +79,19 @@ WSGI_APPLICATION = 'physio_clinic_api.wsgi.application'
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+    "default": {
+        "ENGINE": "django.db.backends.mysql",
+        "NAME": "physio_clinic_db",
+        "USER": "root",
+        "PASSWORD": "Sepehr@1382",
+        "HOST": "127.0.0.1",
+        "PORT": "3306",
+        "OPTIONS": {
+            "charset": "utf8mb4",
+        },
     }
 }
+
 
 
 # Password validation
@@ -131,3 +142,5 @@ MAILERS = {
 #------------------------------------------------------------------------------------------------
 
 AUTH_USER_MODEL = "users.User"
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
