@@ -27,9 +27,7 @@ class PatientProfile(models.Model):
 
     def clean(self):
         if self.user.role != "patient":
-            raise ValidationError(
-                "The selected user must have the patient role."
-            )
+            raise ValidationError("The selected user must have the patient role.")
 
     def __str__(self):
         return self.user.get_full_name() or self.user.username
@@ -41,6 +39,7 @@ class Appointment(models.Model):
         CONFIRMED = "confirmed", "Confirmed"
         COMPLETED = "completed", "Completed"
         CANCELLED = "cancelled", "Cancelled"
+        REJECTED = "rejected", "Rejected"
 
     patient = models.ForeignKey(PatientProfile,on_delete=models.PROTECT,related_name="appointments",)
     physiotherapist = models.ForeignKey(PhysiotherapistProfile,on_delete=models.PROTECT,related_name="appointments",)

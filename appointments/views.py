@@ -14,6 +14,7 @@ from .serializers import AppointmentSerializer
 
 
 
+
 #----------------------------------------------------------------------------------------------
 
 
@@ -33,7 +34,6 @@ class AppointmentCreateView(generics.CreateAPIView):
         patient = PatientProfile.objects.filter(user=user).first()
         if patient is None:
             raise ValidationError({"patient": "Create a patient profile before booking."})
-
         data = serializer.validated_data
         appointment_date = data["appointment_date"]
         start_time = data["start_time"]
@@ -43,7 +43,6 @@ class AppointmentCreateView(generics.CreateAPIView):
             appointment_date == now.date() and start_time <= now.time()
         ):
             raise ValidationError({"appointment_date": "Appointment must be in the future."})
-
         try:
             with transaction.atomic():
                 physiotherapist = (
@@ -59,6 +58,11 @@ class AppointmentCreateView(generics.CreateAPIView):
                     appointment_date=appointment_date,
                     start_time__lt=end_time,
                     end_time__gt=start_time,
+                ).exclude(
+                    status__in=[
+                        Appointment.Status.CANCELLED,
+                        Appointment.Status.REJECTED,
+                    ]
                 ).exists()
                 if has_overlap:
                     raise ValidationError({
@@ -104,10 +108,19 @@ class AppointmentCancelView(APIView):
             raise PermissionDenied("Only patients can cancel appointments.")
 
         with transaction.atomic():
-            appointment = get_object_or_404(Appointment.objects.select_for_update(),pk=pk,patient__user=request.user,)
+            appointment = get_object_or_404(
+                Appointment.objects.select_for_update(),
+                pk=pk,
+                patient__user=request.user,
+            )
 
-            if appointment.status == Appointment.Status.COMPLETED:
-                raise ValidationError({"status": "Completed appointments cannot be cancelled."})
+            if appointment.status in (
+                Appointment.Status.COMPLETED,
+                Appointment.Status.REJECTED,
+            ):
+                raise ValidationError({
+                    "status": "Completed or rejected appointments cannot be cancelled."
+                })
 
             if appointment.status != Appointment.Status.CANCELLED:
                 appointment.status = Appointment.Status.CANCELLED
@@ -115,7 +128,10 @@ class AppointmentCancelView(APIView):
                     update_fields=["status", "updated_at"]
                 )
 
-            data = AppointmentSerializer(appointment,context={"request": request},).data
+            data = AppointmentSerializer(
+                appointment,
+                context={"request": request},
+            ).data
 
         return Response(data)
 
@@ -133,3 +149,42 @@ class PhysiotherapistAppointmentListView(generics.ListAPIView):
 
         return (Appointment.objects.filter(physiotherapist__user=user).select_related("patient__user","physiotherapist__user",).order_by("appointment_date", "start_time"))
 
+class PhysiotherapistAppointmentStatusView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        if getattr(request.user, "role", None) != "physiotherapist":
+            raise PermissionDenied("Only physiotherapists can update appointment status.")
+        new_status = request.data.get("status")
+        allowed_statuses = [
+            Appointment.Status.CONFIRMED,
+            Appointment.Status.REJECTED,
+            Appointment.Status.COMPLETED,
+        ]
+        if new_status not in allowed_statuses:
+            raise ValidationError({"status": "Choose confirmed, rejected, or completed."})
+        allowed_transitions = {
+            Appointment.Status.PENDING: [
+                Appointment.Status.CONFIRMED,
+                Appointment.Status.REJECTED,
+            ],
+            Appointment.Status.CONFIRMED: [Appointment.Status.COMPLETED],
+        }
+        with transaction.atomic():
+            appointment = get_object_or_404(
+                Appointment.objects.select_for_update(),
+                pk=pk,
+                physiotherapist__user=request.user,
+            )
+            next_statuses = allowed_transitions.get(appointment.status, [])
+            if new_status not in next_statuses:
+                raise ValidationError({
+                    "status": (
+                        f"Cannot change status from "
+                        f"{appointment.status} to {new_status}."
+                    )
+                })
+            appointment.status = new_status
+            appointment.save(update_fields=["status", "updated_at"])
+            data = AppointmentSerializer(appointment, context={"request": request}).data
+        return Response(data)
