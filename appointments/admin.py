@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Appointment, PatientProfile, PhysiotherapistProfile
+from .models import Appointment, PatientProfile, PhysiotherapistProfile, BlockedTime
 
 
 @admin.register(PatientProfile)
@@ -40,3 +40,20 @@ class AppointmentAdmin(admin.ModelAdmin):
     search_fields = (
         "patient__user__username",
         "physiotherapist__user__username",)
+
+
+from django.contrib import admin
+from .models import WorkingHours
+
+
+@admin.register(WorkingHours)
+class WorkingHoursAdmin(admin.ModelAdmin):
+    list_display = ("physiotherapist", "weekday", "start_time", "end_time", "is_active")
+    list_filter = ("weekday", "is_active", "physiotherapist")
+    ordering = ("physiotherapist", "weekday", "start_time")
+
+@admin.register(BlockedTime)
+class BlockedTimeAdmin(admin.ModelAdmin):
+    list_display = ("physiotherapist", "date", "start_time", "end_time", "reason")
+    list_filter = ("date", "physiotherapist")
+    ordering = ("date", "start_time")
